@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI Notepad Launcher</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0f1220;
+      --panel: #171b2e;
+      --panel-2: #1e2440;
+      --text: #e8ecff;
+      --muted: #9aa3c7;
+      --accent: #6c8cff;
+      --accent-2: #49d0b0;
+      --danger: #ff6b6b;
+      --border: #2a3156;
+      --shadow: 0 8px 24px rgba(0,0,0,.35);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 10% -10%, #24306b33, transparent) no-repeat,
+                  radial-gradient(1200px 600px at 110% 10%, #2aa69b22, transparent) no-repeat,
+                  var(--bg);
+      color: var(--text);
+      font: 14px/1.45 var(--sans);
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    .sidebar {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .side-top {
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      gap: 10px;
+    }
+    .title-row {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .title-row h2 {
+      margin: 0; font-size: 16px; letter-spacing: .4px; color: #cdddff;
+    }
+    .btn, button {
+      border: 1px solid var(--border);
+      background: #12172a;
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: .15s ease;
+    }
+    .btn:hover { background: #161d38; transform: translateY(-1px); }
+    .btn.accent { background: linear-gradient(180deg, #2a3c92, #20306f); border-color: #354aa1; }
+    .btn.accent:hover { filter: brightness(1.1); }
+    .btn.danger { background: linear-gradient(180deg, #7a2a2a, #551c1c); border-color: #7a2a2a; }
+    .search {
+      display: flex; gap: 8px;
+    }
+    input[type="text"], .search input {
+      width: 100%;
+      background: #0e1326;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      outline: none;
+      transition: .15s ease;
+    }
+    input[type="text"]:focus { border-color: #4454a8; box-shadow: 0 0 0 3px #31408955; }
+    .notes {
+      overflow: auto;
+      padding: 8px;
+      display: grid;
+      gap: 6px;
+    }
+    .note-item {
+      border: 1px solid var(--border);
+      background: #0f152d;
+      border-radius: 10px;
+      padding: 10px;
+      cursor: pointer;
+      transition: .15s ease;
+    }
+    .note-item:hover { background: #121a38; }
+    .note-item.active {
+      border-color: #6b7dff;
+      background: #12193a;
+      box-shadow: inset 0 0 0 1px #6b7dff55;
+    }
+    .note-title { font-weight: 600; margin: 0 0 4px; font-size: 14px; color: #dfe6ff; }
+    .note-meta { color: var(--muted); font-size: 12px; }
+
+    .main {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      min-height: 0;
+    }
+    .toolbar {
+      display: flex; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .toolbar .grow { flex: 1; min-width: 240px; }
+    .toolbar .spacer { flex: 1; }
+    .toolbar .chip {
+      font-size: 12px; color: var(--muted);
+      padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: #0d1226;
+    }
+    .ai-bar {
+      display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: #0c1122;
+      position: relative;
+    }
+    .ai-bar .ai-status { color: var(--muted); font-size: 12px; }
+    .editor {
+      display: grid; grid-template-columns: 1fr 320px; min-height: 0;
+    }
+    .pad {
+      padding: 10px;
+    }
+    textarea {
+      width: 100%; height: 100%; resize: none; background: #0a0f21; color: #e9edff;
+      border: none; outline: none; padding: 14px; font: 14px/1.5 var(--mono); border-right: 1px solid var(--border);
+    }
+    .ai-pane {
+      padding: 12px; background: #0c1123;
+      display: grid; grid-template-rows: auto 1fr;
+    }
+    .ai-log {
+      overflow: auto; display: grid; gap: 8px; padding-right: 4px;
+    }
+    .ai-msg {
+      background: #0e1430; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+    }
+    .ai-msg.user { border-color: #4454a8; background: #11183b; }
+    .ai-msg.ai { border-color: #2aa69b80; background: #102036; }
+    .footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px;
+    }
+    .kbd { background: #101633; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; color: #c8d1ff; }
+    @media (max-width: 980px) {
+      body { grid-template-columns: 1fr; }
+      .editor { grid-template-columns: 1fr; }
+      .ai-pane { border-top: 1px solid var(--border); }
+      textarea { border-right: none; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="side-top">
+      <div class="title-row">
+        <h2>Notepad</h2>
+        <button class="btn accent" id="newNoteBtn">+ New</button>
+      </div>
+      <div class="search">
+        <input id="search" type="text" placeholder="Search notes (title or content)..." />
+        <button class="btn" id="clearSearch">Clear</button>
+      </div>
+    </div>
+    <div class="notes" id="notesList" role="listbox" aria-label="Notes list"></div>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <input id="title" class="grow" type="text" placeholder="Untitled note" />
+      <span class="chip">Auto-saves</span>
+      <div class="spacer"></div>
+      <button class="btn" id="deleteBtn">Delete</button>
+      <button class="btn accent" id="saveBtn">Save <span class="kbd">Ctrl+S</span></button>
+    </div>
+
+    <div class="ai-bar">
+      <button class="btn" data-ai="summarize">Summarize</button>
+      <button class="btn" data-ai="continue">Continue</button>
+      <button class="btn" data-ai="improve">Improve</button>
+      <button class="btn" data-ai="outline">Outline</button>
+      <div class="spacer"></div>
+      <span class="ai-status" id="aiStatus">Choose an AI action to assist your note. Selection-aware.</span>
+    </div>
+
+    <section class="editor">
+      <div class="pad">
+        <textarea id="content" placeholder="Write here..."></textarea>
+      </div>
+      <aside class="ai-pane">
+        <div class="ai-log" id="aiLog" aria-live="polite"></div>
+      </aside>
+    </section>
+
+    <div class="footer">
+      <div><span id="count">0</span> chars • <span id="updated">Not saved</span></div>
+      <div>Tips: <span class="kbd">Ctrl+S</span> save • Select text then click an AI action</div>
+    </div>
+  </main>
+
+  <script>
+    // ---------- Storage layer ----------
+    const storeKey = 'ai_notepad_notes_v1';
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+    const notesListEl = $('#notesList');
+    const searchEl = $('#search');
+    const clearSearchEl = $('#clearSearch');
+    const titleEl = $('#title');
+    const contentEl = $('#content');
+    const saveBtn = $('#saveBtn');
+    const deleteBtn = $('#deleteBtn');
+    const newNoteBtn = $('#newNoteBtn');
+    const aiLogEl = $('#aiLog');
+    const aiStatusEl = $('#aiStatus');
+    const countEl = $('#count');
+    const updatedEl = $('#updated');
+
+    let notes = loadNotes();
+    let currentId = null;
+    let saveTimer = null;
+
+    function loadNotes() {
+      try { return JSON.parse(localStorage.getItem(storeKey)) || []; }
+      catch { return []; }
+    }
+    function persist() {
+      localStorage.setItem(storeKey, JSON.stringify(notes));
+      renderList();
+    }
+    function createNote() {
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      const now = new Date().toISOString();
+      const n = { id, title: 'Untitled', content: '', updatedAt: now };
+      notes.unshift(n);
+      currentId = id;
+      persist();
+      loadIntoEditor(n);
+    }
+    function updateCurrent(partial) {
+      const n = notes.find(n => n.id === currentId);
+      if (!n) return;
+      Object.assign(n, partial, { updatedAt: new Date().toISOString() });
+      updateFooter(n);
+      persist();
+    }
+    function removeCurrent() {
+      if (!currentId) return;
+      const idx = notes.findIndex(n => n.id === currentId);
+      if (idx >= 0) notes.splice(idx, 1);
+      currentId = notes[0]?.id || null;
+      persist();
+      if (currentId) loadIntoEditor(notes[0]); else clearEditor();
+    }
+
+    // ---------- UI rendering ----------
+    function renderList() {
+      const q = searchEl.value.trim().toLowerCase();
+      const items = notes.filter(n =>
+        !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+      );
+      notesListEl.innerHTML = '';
+      items.forEach(n => {
+        const el = document.createElement('div');
+        el.className = 'note-item' + (n.id === currentId ? ' active' : '');
+        el.setAttribute('role', 'option');
+        el.dataset.id = n.id;
+        el.innerHTML = `
+          <div class="note-title">${escapeHtml(n.title || 'Untitled')}</div>
+          <div class="note-meta">${formatTime(n.updatedAt)}</div>
+        `;
+        el.addEventListener('click', () => {
+          currentId = n.id;
+          loadIntoEditor(n);
+          renderList();
+        });
+        notesListEl.appendChild(el);
+      });
+    }
+    function loadIntoEditor(n) {
+      titleEl.value = n.title || '';
+      contentEl.value = n.content || '';
+      updateCounts();
+      updateFooter(n);
+    }
+    function clearEditor() {
+      titleEl.value = '';
+      contentEl.value = '';
+      countEl.textContent = '0';
+      updatedEl.textContent = 'No notes';
+    }
+    function updateFooter(n) {
+      updatedEl.textContent = n ? `Updated ${formatTime(n.updatedAt)}` : 'Not saved';
+    }
+    function updateCounts() {
+      countEl.textContent = String(contentEl.value.length);
+    }
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function formatTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleString();
+    }
+
+    // ---------- Event wiring ----------
+    newNoteBtn.addEventListener('click', createNote);
+    clearSearchEl.addEventListener('click', () => { searchEl.value=''; renderList(); });
+    searchEl.addEventListener('input', renderList);
+
+    titleEl.addEventListener('input', () => {
+      debounceSave(() => {
+        // If title empty, infer from first content line
+        let t = titleEl.value.trim();
+        if (!t) {
+          const firstLine = contentEl.value.split(/\r?\n/)[0]?.trim();
+          if (firstLine) t = firstLine.slice(0, 80);
+        }
+        updateCurrent({ title: t || 'Untitled' });
+        renderList();
+      });
+    });
+
+    contentEl.addEventListener('input', () => {
+      updateCounts();
+      debounceSave(() => {
+        // Auto-title if title missing
+        if (!titleEl.value.trim()) {
+          const firstLine = contentEl.value.split(/\r?\n/)[0]?.trim();
+          if (firstLine) {
+            titleEl.value = firstLine.slice(0, 80);
+          }
+        }
+        updateCurrent({ title: titleEl.value.trim() || 'Untitled', content: contentEl.value });
+      });
+    });
+
+    saveBtn.addEventListener('click', forceSave);
+    deleteBtn.addEventListener('click', () => {
+      if (!currentId) return;
+      if (confirm('Delete this note?')) removeCurrent();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault(); forceSave();
+      }
+    });
+
+    // Initial boot
+    if (notes.length === 0) createNote(); else {
+      currentId = notes[0].id; loadIntoEditor(notes[0]);
+    }
+    renderList();
+
+    function debounceSave(fn) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(fn, 400);
+    }
+    function forceSave() {
+      updateCurrent({ title: titleEl.value.trim() || 'Untitled', content: contentEl.value });
+      aiStatus('Saved.');
+    }
+
+    // ---------- AI integration (wire your backend) ----------
+    // IMPORTANT: For security, DO NOT put API keys in client-side code.
+    // Point aiFetch() to your own backend route that calls your LLM provider.
+    async function aiFetch(prompt, options = {}) {
+      // Replace '/api/ai' with your backend URL
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'auto', // your server decides
+          temperature: 0.3,
+          max_tokens: 600,
+          prompt
+        })
+      });
+      if (!res.ok) throw new Error('AI request failed');
+      const data = await res.json();
+      // Expect { text: '...' } from your backend
+      return data.text || '';
+    }
+
+    function selectionOrAll() {
+      const start = contentEl.selectionStart, end = contentEl.selectionEnd;
+      const hasSel = start !== end;
+      return {
+        text: hasSel ? contentEl.value.slice(start, end) : contentEl.value,
+        hasSel, start, end
+      };
+    }
+
+    function insertAt(rangeStart, rangeEnd, insertText, replace = false) {
+      const before = contentEl.value.slice(0, replace ? rangeStart : rangeEnd);
+      const after  = contentEl.value.slice(replace ? rangeEnd : rangeEnd);
+      const newVal = before + (replace ? insertText : ("\n\n" + insertText)) + after;
+      contentEl.value = newVal;
+      updateCounts();
+      updateCurrent({ content: newVal });
+    }
+
+    function aiStatus(msg) {
+      aiStatusEl.textContent = msg;
+    }
+
+    function logAI(role, text) {
+      const el = document.createElement('div');
+      el.className = 'ai-msg ' + (role === 'user' ? 'user' : 'ai');
+      el.textContent = text;
+      aiLogEl.prepend(el);
+    }
+
+    const prompts = {
+      summarize: (t) => `Summarize the following text in 3-5 bullet points. Keep it concise and faithful:\n\n${t}`,
+      continue:  (t) => `Continue the writing below, matching its tone and style. Keep it coherent and relevant:\n\n${t}`,
+      improve:   (t) => `Rewrite the following text to be clearer and more concise. Fix grammar, keep meaning:\n\n${t}`,
+      outline:   (t) => `Create a structured outline with headings and subpoints for this content:\n\n${t}`
+    };
+
+    $$('.ai-bar .btn').forEach(btn => {
+      const mode = btn.dataset.ai;
+      if (!mode) return;
+      btn.addEventListener('click', async () => {
+        const { text, hasSel, start, end } = selectionOrAll();
+        if (!text.trim()) { aiStatus('Nothing to process.'); return; }
+        const prompt = prompts[mode](text);
+        logAI('user', `[${mode}] on ${hasSel ? 'selection' : 'full note'}`);
+        aiStatus('Thinking...');
+        btn.disabled = true;
+        try {
+          const out = await aiFetch(prompt);
+          logAI('ai', out.trim());
+          // Insert behavior:
+          // - summarize/outline: append to end
+          // - continue: insert after selection or at end
+          // - improve: replace selection or whole text
+          if (mode === 'improve') {
+            if (hasSel) {
+              const before = contentEl.value.slice(0, start);
+              const after = contentEl.value.slice(end);
+              contentEl.value = before + out + after;
+            } else {
+              contentEl.value = out;
+            }
+            updateCounts();
+            updateCurrent({ content: contentEl.value });
+          } else if (mode === 'continue') {
+            if (hasSel) {
+              const before = contentEl.value.slice(0, end);
+              const after = contentEl.value.slice(end);
+              contentEl.value = before + '\n\n' + out + after;
+            } else {
+              contentEl.value = contentEl.value + '\n\n' + out;
+            }
+            updateCounts();
+            updateCurrent({ content: contentEl.value });
+          } else {
+            // summarize or outline -> append in AI pane only, optional insert at end:
+            // Uncomment if you want to append to note:
+            // contentEl.value = contentEl.value + '\n\n' + out;
+            // updateCounts(); updateCurrent({ content: contentEl.value });
+          }
+          aiStatus('Done.');
+        } catch (e) {
+          console.error(e);
+          aiStatus('AI error. Check backend.');
+          logAI('ai', 'Error: unable to reach AI backend.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>
